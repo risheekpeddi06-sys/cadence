@@ -441,11 +441,6 @@
     </div>
   </div>
 
-  <!-- Hidden Quick Gallery Input for attaching screenshots to existing synced logs -->
-  <input id="quick-attach-gallery-input" type="file" accept="image/*" class="hidden" />
-
-  <!-- ==================== APPLICATION SCRIPT (MODULE + FIRESTORE) ==================== -->
-  <script type="module">
   <!-- Hidden Quick Gallery Input for attaching screenshots to existing logs -->
   <input id="quick-attach-gallery-input" type="file" accept="image/*" class="hidden" />
 
@@ -494,6 +489,42 @@
     let modalVibe = '';
     let modalScreenshotDataUrl = null;
     let pendingAttachLogId = null;
+
+    // =========================================================================
+    // 2. DATE HELPERS
+    // =========================================================================
+    function formatYYYYMMDD(d) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function parseYYYYMMDD(str) {
+      const [y, m, d] = str.split('-').map(Number);
+      return new Date(y, m - 1, d);
+    }
+
+    function getTodayStr() {
+      return formatYYYYMMDD(new Date());
+    }
+
+    function getWeekBounds(dateStr) {
+      const d = parseYYYYMMDD(dateStr);
+      const day = d.getDay();
+      const diffToMon = day === 0 ? -6 : 1 - day;
+      const mon = new Date(d);
+      mon.setDate(d.getDate() + diffToMon);
+      const sun = new Date(mon);
+      sun.setDate(mon.getDate() + 6);
+      return { mon, sun, monStr: formatYYYYMMDD(mon), sunStr: formatYYYYMMDD(sun) };
+    }
+
+    function getLogsForDate(dateStr) {
+      return state.logs
+        .filter(l => l.date === dateStr)
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    }
 
     // =========================================================================
     // 3. PERSISTENT DEVICE STORAGE (WORKS 100% OFFLINE WITH SCREENSHOTS)
@@ -1445,8 +1476,6 @@
       if (currentTab === 'insights') renderInsightsAndGoals();
     }
 
-    // =========================================================================
-    // 12. INITIALIZE APP
     // =========================================================================
     // 12. INITIALIZE APP & REGISTER OFFLINE SERVICE WORKER
     // =========================================================================
