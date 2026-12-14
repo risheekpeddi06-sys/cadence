@@ -1,0 +1,1495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Cadence — Daily Activity & Gallery Proof Logger</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      overflow-x: hidden;
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.45);
+      border-radius: 9999px;
+    }
+    @keyframes popIn {
+      0% { transform: scale(0.95); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop {
+      animation: popIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    .hide-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .hide-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen pb-24 transition-colors duration-200">
+
+  <!-- Toast Notification Banner -->
+  <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none w-[92%] max-w-md"></div>
+
+  <!-- Sticky Header with Brand, Cloud Status & Weekly Strip -->
+  <header class="sticky top-0 z-30 bg-white/90 dark:bg-slate-950/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800/80">
+    <div class="max-w-3xl mx-auto px-4 pt-3 pb-3">
+      <!-- Top Bar -->
+      <div class="flex items-center justify-between gap-2 mb-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-2xl bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 flex items-center justify-center shadow-md shadow-indigo-500/20 text-white font-extrabold text-lg">
+            C
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h1 class="font-extrabold text-base sm:text-lg tracking-tight">Cadence</h1>
+              <span id="cloud-status-pill" class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
+                Connecting
+              </span>
+            </div>
+            <p id="header-month-label" class="text-xs text-slate-500 dark:text-slate-400 font-medium">Loading calendar...</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 sm:gap-2">
+          <button id="btn-jump-today" onclick="jumpToToday()" class="hidden text-xs font-bold px-2.5 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 transition">
+            Today
+          </button>
+
+          <button onclick="openMonthModal()" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-white transition" title="Monthly Calendar">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <rect x="3" y="4" width="18" height="18" rx="3" ry="3"></rect>
+              <line x1="16" y1="2" x2="16" y2="6"></line>
+              <line x1="8" y1="2" x2="8" y2="6"></line>
+              <line x1="3" y1="10" x2="21" y2="10"></line>
+            </svg>
+          </button>
+
+          <button onclick="toggleTheme()" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-white transition" title="Toggle Dark/Light Theme">
+            <span id="theme-icon" class="text-base leading-none">🌙</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 7-Day Weekly Strip (Mon - Sun) -->
+      <div class="flex items-center justify-between gap-1">
+        <button onclick="shiftWeek(-7)" class="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition" title="Previous Week">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+        </button>
+
+        <div id="week-strip" class="grid grid-cols-7 gap-1 sm:gap-2 flex-1"></div>
+
+        <button onclick="shiftWeek(7)" class="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition" title="Next Week">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-3xl mx-auto px-4 pt-4">
+
+    <!-- ==================== TAB 1: CALENDAR / DAY VIEW ==================== -->
+    <section id="view-today" class="space-y-4">
+      <!-- Weekly Quota Goals Bar -->
+      <div class="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-3.5 shadow-sm">
+        <div class="flex items-center justify-between mb-2.5">
+          <div class="flex items-center gap-1.5">
+            <span class="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">Weekly Targets</span>
+            <span id="week-range-label" class="text-[11px] font-medium text-slate-400 dark:text-slate-500"></span>
+          </div>
+          <button onclick="switchTab('insights')" class="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline">Manage</button>
+        </div>
+        <div id="weekly-goals-strip" class="flex gap-2 overflow-x-auto hide-scrollbar pb-0.5"></div>
+      </div>
+
+      <!-- Selected Day Header + Log CTA -->
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+        <div>
+          <div class="flex items-center gap-2">
+            <h2 id="selected-day-title" class="text-xl sm:text-2xl font-extrabold tracking-tight">Today</h2>
+            <span id="day-context-badge" class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">Today</span>
+          </div>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Log your daily activities and attach progress screenshots from your gallery.</p>
+        </div>
+
+        <button onclick="openLogModal()" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.98] text-white text-xs sm:text-sm font-bold shadow-lg shadow-indigo-600/25 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+          <span>Log Activity</span>
+        </button>
+      </div>
+
+      <!-- Spontaneous Quick-Add Bar -->
+      <form onsubmit="handleQuickSpontaneousLog(event)" class="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-2 flex items-center gap-2 shadow-sm focus-within:ring-2 focus-within:ring-indigo-500/30 focus-within:border-indigo-500 transition">
+        <span class="pl-2 text-lg">⚡</span>
+        <input
+          id="spontaneous-input"
+          type="text"
+          placeholder="Quick log anything in mind (e.g., Walk 10k, Cycle 30m, Gym)..."
+          class="flex-1 bg-transparent text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none py-1.5"
+        />
+        <button type="submit" class="px-3.5 py-2 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-bold hover:opacity-90 transition shrink-0">
+          Quick Add
+        </button>
+      </form>
+
+      <!-- Day Activities List -->
+      <div id="day-activities-list" class="space-y-3"></div>
+    </section>
+
+    <!-- ==================== TAB 2: PROOF WALL (GALLERY) ==================== -->
+    <section id="view-gallery" class="hidden space-y-4">
+      <div class="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-lg sm:text-xl font-extrabold flex items-center gap-2">
+              <span>📸</span> Proof Wall
+            </h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Every progress screenshot posted from your device gallery or clipboard.</p>
+          </div>
+          <span id="gallery-count-pill" class="text-xs font-bold px-2.5 py-1 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300">0 proofs</span>
+        </div>
+        <div id="gallery-filters" class="flex gap-1.5 overflow-x-auto hide-scrollbar mt-3 pt-3 border-t border-slate-100 dark:border-slate-800"></div>
+      </div>
+
+      <div id="gallery-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5"></div>
+    </section>
+
+    <!-- ==================== TAB 3: GOALS & STATS ==================== -->
+    <section id="view-insights" class="hidden space-y-4">
+      <div class="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-4 shadow-sm space-y-4">
+        <div>
+          <h2 class="text-lg font-extrabold">Activity Insights</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Your calendar summary across your logged activities and gallery proofs.</p>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div class="bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800 rounded-xl p-3">
+            <div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Total Logged</div>
+            <div id="insight-total-logs" class="text-xl font-extrabold text-indigo-600 dark:text-indigo-400 mt-0.5">0</div>
+          </div>
+          <div class="bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800 rounded-xl p-3">
+            <div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Gallery Proofs</div>
+            <div id="insight-total-proofs" class="text-xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-0.5">0</div>
+          </div>
+          <div class="bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800 rounded-xl p-3">
+            <div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Active Days</div>
+            <div id="insight-active-days" class="text-xl font-extrabold text-amber-600 dark:text-amber-400 mt-0.5">0</div>
+          </div>
+          <div class="bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800 rounded-xl p-3">
+            <div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Top Day</div>
+            <div id="insight-top-day" class="text-xl font-extrabold text-sky-600 dark:text-sky-400 mt-0.5">—</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Manage Weekly Frequency Goals -->
+      <div class="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-4 shadow-sm space-y-4">
+        <div>
+          <h3 class="text-base font-extrabold">Weekly Frequency Goals</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Customize how many times per week you want to hit each activity.</p>
+        </div>
+
+        <div id="goals-manager-list" class="space-y-2.5"></div>
+
+        <form onsubmit="handleAddGoal(event)" class="pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-12 gap-2">
+          <input id="new-goal-icon" type="text" value="🏃" maxlength="4" class="col-span-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-2 py-2 text-center text-base focus:outline-none focus:border-indigo-500" title="Emoji" />
+          <input id="new-goal-name" type="text" required placeholder="Activity (e.g. Running)" class="col-span-5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:border-indigo-500" />
+          <select id="new-goal-target" class="col-span-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-2 py-2 text-xs font-bold focus:outline-none focus:border-indigo-500">
+            <option value="1">1x / wk</option>
+            <option value="2">2x / wk</option>
+            <option value="3" selected>3x / wk</option>
+            <option value="4">4x / wk</option>
+            <option value="5">5x / wk</option>
+            <option value="6">6x / wk</option>
+            <option value="7">7x / wk</option>
+          </select>
+          <button type="submit" class="col-span-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition">Add</button>
+        </form>
+      </div>
+
+      <!-- Cloud Account & Data Management -->
+      <div class="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-4 shadow-sm space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-extrabold">Cloud Sync & Data</h3>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+              Account ID: <span id="display-user-id" class="font-mono text-slate-700 dark:text-slate-300">Initializing...</span>
+            </p>
+          </div>
+          <div id="clear-data-box" class="flex items-center gap-2">
+            <button onclick="askClearAll()" class="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-500/10 hover:bg-rose-100 dark:hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-500/30 text-xs font-bold transition">
+              Clear All Logs
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Bottom Navigation Bar (3 Tabs) -->
+  <nav class="fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md border-t border-slate-200/90 dark:border-slate-800/90">
+    <div class="max-w-3xl mx-auto px-4 h-16 grid grid-cols-3 items-center gap-2">
+      <button onclick="switchTab('today')" id="nav-today" class="flex flex-col items-center justify-center py-1.5 rounded-xl text-indigo-600 dark:text-indigo-400 transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <rect x="3" y="4" width="18" height="18" rx="3" ry="3"></rect>
+          <line x1="16" y1="2" x2="16" y2="6"></line>
+          <line x1="8" y1="2" x2="8" y2="6"></line>
+          <line x1="3" y1="10" x2="21" y2="10"></line>
+        </svg>
+        <span class="text-[11px] font-bold mt-0.5">Calendar</span>
+      </button>
+
+      <button onclick="switchTab('gallery')" id="nav-gallery" class="flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <rect x="3" y="3" width="18" height="18" rx="3" ry="3"></rect>
+          <circle cx="8.5" cy="8.5" r="1.5"></circle>
+          <path stroke-linecap="round" stroke-linejoin="round" d="M21 15l-5-5L5 21"></path>
+        </svg>
+        <span class="text-[11px] font-bold mt-0.5">Proof Wall</span>
+      </button>
+
+      <button onclick="switchTab('insights')" id="nav-insights" class="flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
+        </svg>
+        <span class="text-[11px] font-bold mt-0.5">Goals</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ==================== MODAL 1: LOG ACTIVITY + GALLERY UPLOAD ==================== -->
+  <div id="log-modal" class="fixed inset-0 z-50 hidden bg-slate-950/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-3xl w-full max-w-lg max-h-[92vh] overflow-y-auto p-5 shadow-2xl animate-pop">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h3 class="text-lg font-extrabold">Log Activity</h3>
+          <p id="log-modal-date-subtitle" class="text-xs text-slate-500 dark:text-slate-400">Selected Date</p>
+        </div>
+        <button onclick="closeLogModal()" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-white transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <form onsubmit="saveActivityLog(event)" class="space-y-4">
+        <!-- Category Pills -->
+        <div>
+          <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-2">Choose Activity</label>
+          <div id="modal-category-pills" class="flex flex-wrap gap-2"></div>
+          <div id="custom-category-row" class="hidden mt-2.5">
+            <input id="input-custom-cat" type="text" placeholder="Custom category (e.g., Badminton, Swim, Hike)..." class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:border-indigo-500" />
+          </div>
+        </div>
+
+        <!-- Title -->
+        <div>
+          <label for="input-title" class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5">Activity Label</label>
+          <input
+            id="input-title"
+            type="text"
+            required
+            placeholder='e.g., "Walk 10k" or "Cycle half an hour"'
+            class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm font-semibold focus:outline-none focus:border-indigo-500"
+          />
+        </div>
+
+        <!-- Duration + Status -->
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="input-duration" class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5">Duration / Stats <span class="font-normal text-slate-400">(Opt)</span></label>
+            <input id="input-duration" type="text" placeholder="e.g., 30 mins / 10k steps" class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:border-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5">Status</label>
+            <div class="grid grid-cols-2 gap-1 bg-slate-100 dark:bg-slate-950 p-1 rounded-xl border border-slate-200 dark:border-slate-800">
+              <button type="button" id="status-btn-logged" onclick="setModalStatus('logged')" class="py-1.5 rounded-lg text-xs font-bold bg-white dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 shadow-sm transition">✓ Logged</button>
+              <button type="button" id="status-btn-planned" onclick="setModalStatus('planned')" class="py-1.5 rounded-lg text-xs font-bold text-slate-500 transition">🗓 Plan</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Vibe -->
+        <div>
+          <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5">Vibe Check-In <span class="font-normal text-slate-400">(Optional)</span></label>
+          <div class="flex gap-2">
+            <button type="button" onclick="setModalVibe('🔥 Energized')" data-vibe="🔥 Energized" class="vibe-btn flex-1 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs font-semibold hover:border-indigo-400 transition">🔥 Energized</button>
+            <button type="button" onclick="setModalVibe('🙂 Steady')" data-vibe="🙂 Steady" class="vibe-btn flex-1 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs font-semibold hover:border-indigo-400 transition">🙂 Steady</button>
+            <button type="button" onclick="setModalVibe('😮‍💨 Tough')" data-vibe="😮‍💨 Tough" class="vibe-btn flex-1 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs font-semibold hover:border-indigo-400 transition">😮‍💨 Tough</button>
+          </div>
+        </div>
+
+        <!-- GALLERY SCREENSHOT UPLOADER & CLIPBOARD PASTE -->
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label class="text-xs font-bold text-slate-600 dark:text-slate-300">Progress Screenshot</label>
+            <span class="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">Gallery or Ctrl+V / Cmd+V</span>
+          </div>
+
+          <div id="screenshot-dropzone" class="border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-2xl p-4 text-center bg-slate-50/70 dark:bg-slate-950/60 transition">
+            <div class="text-2xl mb-1">🖼️</div>
+            <p class="text-xs font-bold text-slate-700 dark:text-slate-200">Post a screenshot from your photo gallery</p>
+            <p class="text-[11px] text-slate-400 mt-0.5">Apple Fitness, Nike Run Club, Strava, Google Fit, or any step counter</p>
+
+            <div class="flex flex-wrap items-center justify-center gap-2 mt-3">
+              <label class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold shadow-sm cursor-pointer transition inline-flex items-center gap-1.5">
+                <span>🖼️ Choose from Gallery</span>
+                <input type="file" accept="image/*" onchange="handleGalleryUpload(event)" class="hidden" />
+              </label>
+
+              <button type="button" onclick="pasteFromClipboard()" class="px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-bold transition">
+                📋 Paste Clipboard
+              </button>
+            </div>
+          </div>
+
+          <!-- Preview Box -->
+          <div id="screenshot-preview-box" class="hidden relative rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-950">
+            <img id="screenshot-preview-img" src="" alt="Progress screenshot preview" class="w-full max-h-56 object-contain mx-auto" />
+            <button type="button" onclick="removeModalScreenshot()" class="absolute top-2.5 right-2.5 px-2.5 py-1.5 rounded-xl bg-slate-900/85 hover:bg-rose-600 text-white text-xs font-bold backdrop-blur-sm transition">
+              ✕ Remove
+            </button>
+          </div>
+        </div>
+
+        <!-- Submit -->
+        <div class="pt-2 flex items-center justify-end gap-2">
+          <button type="button" onclick="closeLogModal()" class="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold">Cancel</button>
+          <button type="submit" id="btn-save-log" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold shadow-lg shadow-indigo-600/25 transition">
+            Save to Calendar
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 2: MONTHLY CALENDAR ==================== -->
+  <div id="month-modal" class="fixed inset-0 z-50 hidden bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl w-full max-w-md p-5 shadow-2xl animate-pop">
+      <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center gap-2">
+          <button onclick="shiftCalendarMonth(-1)" class="p-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+          </button>
+          <h3 id="month-modal-title" class="text-base font-extrabold min-w-[140px] text-center">December 2026</h3>
+          <button onclick="shiftCalendarMonth(1)" class="p-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+          </button>
+        </div>
+        <button onclick="closeMonthModal()" class="p-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-7 gap-1 text-center text-[11px] font-bold text-slate-400 mb-2">
+        <div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div>
+      </div>
+      <div id="month-days-grid" class="grid grid-cols-7 gap-1.5"></div>
+
+      <div class="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
+        <span class="text-slate-400">Dots show logged activities</span>
+        <button onclick="jumpToToday(); closeMonthModal();" class="font-bold text-indigo-600 dark:text-indigo-400 hover:underline">Jump to Today</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 3: SCREENSHOT LIGHTBOX ==================== -->
+  <div id="lightbox-modal" onclick="closeLightbox()" class="fixed inset-0 z-50 hidden bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
+    <div onclick="event.stopPropagation()" class="max-w-lg w-full bg-slate-900 border border-slate-700 rounded-3xl overflow-hidden shadow-2xl animate-pop">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-slate-800">
+        <div>
+          <h4 id="lightbox-title" class="text-sm font-extrabold text-white">Activity Proof</h4>
+          <p id="lightbox-meta" class="text-[11px] text-slate-400"></p>
+        </div>
+        <button onclick="closeLightbox()" class="p-1.5 rounded-xl bg-slate-800 text-slate-300 hover:text-white">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="bg-black flex items-center justify-center p-2">
+        <img id="lightbox-img" src="" alt="Progress Proof" class="max-h-[72vh] w-auto object-contain rounded-xl" />
+      </div>
+    </div>
+  </div>
+
+  <!-- Hidden Quick Gallery Input for attaching screenshots to existing synced logs -->
+  <input id="quick-attach-gallery-input" type="file" accept="image/*" class="hidden" />
+
+  <!-- ==================== APPLICATION SCRIPT (MODULE + FIRESTORE) ==================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, updateDoc, deleteDoc, onSnapshot, collection, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // =========================================================================
+    // 1. CLOUD STORAGE & STATE SETUP
+    // =========================================================================
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'cadence-activity-app';
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let useCloud = false;
+
+    const COLOR_MAP = {
+      sky:     { dot: 'bg-sky-500',     pill: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/30', bar: 'bg-sky-500' },
+      amber:   { dot: 'bg-amber-500',   pill: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30', bar: 'bg-amber-500' },
+      emerald: { dot: 'bg-emerald-500', pill: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30', bar: 'bg-emerald-500' },
+      orange:  { dot: 'bg-orange-500',  pill: 'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-500/15 dark:text-orange-300 dark:border-orange-500/30', bar: 'bg-orange-500' },
+      violet:  { dot: 'bg-violet-500',  pill: 'bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-500/15 dark:text-violet-300 dark:border-violet-500/30', bar: 'bg-violet-500' },
+      rose:    { dot: 'bg-rose-500',    pill: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30', bar: 'bg-rose-500' }
+    };
+    const COLOR_KEYS = Object.keys(COLOR_MAP);
+
+    const DEFAULT_GOALS = [
+      { id: 'cycling', name: 'Cycling', icon: '🚴', color: 'sky', targetPerWeek: 3 },
+      { id: 'walking', name: 'Walking', icon: '🚶', color: 'amber', targetPerWeek: 5 },
+      { id: 'gym',     name: 'Gym',     icon: '🏋️', color: 'emerald', targetPerWeek: 3 }
+    ];
+
+    let state = {
+      goals: [...DEFAULT_GOALS],
+      logs: [],     // Flat array of log objects { id, date, goalId, categoryName, icon, color, title, duration, vibe, status, screenshot, createdAt }
+      theme: 'light'
+    };
+
+    // UI Navigation State
+    let selectedDateStr = getTodayStr();
+    let weekAnchorStr = selectedDateStr;
+    let monthViewDate = new Date();
+    let currentTab = 'today';
+    let galleryFilter = 'ALL';
+
+    // Log Modal State
+    let modalSelectedGoalId = null;
+    let modalStatus = 'logged';
+    let modalVibe = '';
+    let modalScreenshotDataUrl = null;
+    let pendingAttachLogId = null;
+
+    // =========================================================================
+    // 2. DATE HELPERS
+    // =========================================================================
+    function formatYYYYMMDD(d) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function parseYYYYMMDD(str) {
+      const [y, m, d] = str.split('-').map(Number);
+      return new Date(y, m - 1, d);
+    }
+
+    function getTodayStr() {
+      return formatYYYYMMDD(new Date());
+    }
+
+    function getWeekBounds(dateStr) {
+      const d = parseYYYYMMDD(dateStr);
+      const day = d.getDay();
+      const diffToMon = day === 0 ? -6 : 1 - day;
+      const mon = new Date(d);
+      mon.setDate(d.getDate() + diffToMon);
+      const sun = new Date(mon);
+      sun.setDate(mon.getDate() + 6);
+      return { mon, sun, monStr: formatYYYYMMDD(mon), sunStr: formatYYYYMMDD(sun) };
+    }
+
+    function getLogsForDate(dateStr) {
+      return state.logs
+        .filter(l => l.date === dateStr)
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    }
+
+    // =========================================================================
+    // 3. FIREBASE INITIALIZATION & REAL-TIME SYNC (FOLLOWING MANDATORY RULES)
+    // =========================================================================
+    async function initCloudBackend() {
+      const statusEl = document.getElementById('cloud-status-pill');
+      const userIdEl = document.getElementById('display-user-id');
+
+      try {
+        if (typeof __firebase_config === 'undefined' || !__firebase_config) {
+          throw new Error('No cloud config in environment');
+        }
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        db = getFirestore(app);
+        auth = getAuth(app);
+
+        // RULE 3: Authenticate FIRST before any Firestore query
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+
+        onAuthStateChanged(auth, async (user) => {
+          if (!user) return;
+          currentUser = user;
+          useCloud = true;
+
+          statusEl.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Cloud Synced`;
+          statusEl.className = 'inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30';
+          userIdEl.textContent = user.uid;
+
+          subscribeToUserData(user.uid);
+        });
+      } catch (err) {
+        console.warn('Running in standalone session mode:', err.message);
+        useCloud = false;
+        statusEl.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-indigo-500"></span> Active Session`;
+        userIdEl.textContent = 'Session Mode (In-Memory)';
+        renderAll();
+      }
+    }
+
+    function subscribeToUserData(uid) {
+      if (!currentUser || !db) return;
+
+      // RULE 1 & 2: Strict private user paths & simple collection() queries
+      const logsCol = collection(db, 'artifacts', appId, 'users', uid, 'logs');
+      const goalsCol = collection(db, 'artifacts', appId, 'users', uid, 'goals');
+
+      onSnapshot(
+        logsCol,
+        (snap) => {
+          const loadedLogs = [];
+          snap.forEach(docSnap => {
+            loadedLogs.push({ id: docSnap.id, ...docSnap.data() });
+          });
+          state.logs = loadedLogs;
+          renderAll();
+        },
+        (error) => {
+          console.error('Logs sync error:', error);
+          showToast('Could not sync logs from cloud.', 'error');
+        }
+      );
+
+      onSnapshot(
+        goalsCol,
+        async (snap) => {
+          if (snap.empty) {
+            // Seed default weekly goals for a brand-new user
+            for (const g of DEFAULT_GOALS) {
+              await setDoc(doc(db, 'artifacts', appId, 'users', uid, 'goals', g.id), g);
+            }
+          } else {
+            const loadedGoals = [];
+            snap.forEach(docSnap => {
+              loadedGoals.push({ id: docSnap.id, ...docSnap.data() });
+            });
+            state.goals = loadedGoals;
+            renderAll();
+          }
+        },
+        (error) => {
+          console.error('Goals sync error:', error);
+        }
+      );
+    }
+
+    // CRUD Wrappers (Cloud-backed with graceful fallback)
+    async function persistLog(logObj) {
+      if (useCloud && currentUser && db) {
+        const ref = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'logs', logObj.id);
+        await setDoc(ref, logObj);
+      } else {
+        const idx = state.logs.findIndex(l => l.id === logObj.id);
+        if (idx >= 0) state.logs[idx] = logObj;
+        else state.logs.push(logObj);
+        renderAll();
+      }
+    }
+
+    async function patchLog(logId, updates) {
+      if (useCloud && currentUser && db) {
+        const ref = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'logs', logId);
+        await updateDoc(ref, updates);
+      } else {
+        const target = state.logs.find(l => l.id === logId);
+        if (target) Object.assign(target, updates);
+        renderAll();
+      }
+    }
+
+    async function removeLog(logId) {
+      if (useCloud && currentUser && db) {
+        const ref = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'logs', logId);
+        await deleteDoc(ref);
+      } else {
+        state.logs = state.logs.filter(l => l.id !== logId);
+        renderAll();
+      }
+    }
+
+    async function persistGoal(goalObj) {
+      if (useCloud && currentUser && db) {
+        const ref = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'goals', goalObj.id);
+        await setDoc(ref, goalObj);
+      } else {
+        const idx = state.goals.findIndex(g => g.id === goalObj.id);
+        if (idx >= 0) state.goals[idx] = goalObj;
+        else state.goals.push(goalObj);
+        renderAll();
+      }
+    }
+
+    async function removeGoal(goalId) {
+      if (useCloud && currentUser && db) {
+        const ref = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'goals', goalId);
+        await deleteDoc(ref);
+      } else {
+        state.goals = state.goals.filter(g => g.id !== goalId);
+        renderAll();
+      }
+    }
+
+    // =========================================================================
+    // 4. THEME HANDLING
+    // =========================================================================
+    function applyTheme() {
+      const root = document.documentElement;
+      const icon = document.getElementById('theme-icon');
+      if (state.theme === 'dark') {
+        root.classList.add('dark');
+        icon.textContent = '☀️';
+      } else {
+        root.classList.remove('dark');
+        icon.textContent = '🌙';
+      }
+    }
+
+    window.toggleTheme = function() {
+      state.theme = state.theme === 'dark' ? 'light' : 'dark';
+      applyTheme();
+    };
+
+    // =========================================================================
+    // 5. RENDER CALENDAR STRIP, WEEKLY TARGETS & DAY VIEW
+    // =========================================================================
+    function renderWeekStrip() {
+      const { mon, sun } = getWeekBounds(weekAnchorStr);
+      const todayStr = getTodayStr();
+      const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+      document.getElementById('header-month-label').textContent = parseYYYYMMDD(selectedDateStr).toLocaleDateString('en-US', {
+        month: 'long', year: 'numeric'
+      });
+
+      const monLabel = mon.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      const sunLabel = sun.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      document.getElementById('week-range-label').textContent = `(${monLabel} – ${sunLabel})`;
+
+      let html = '';
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(mon);
+        d.setDate(mon.getDate() + i);
+        const dStr = formatYYYYMMDD(d);
+        const isSelected = dStr === selectedDateStr;
+        const isToday = dStr === todayStr;
+        const dayEntries = getLogsForDate(dStr);
+
+        const dotsHtml = dayEntries.slice(0, 4).map(entry => {
+          const c = COLOR_MAP[entry.color] || COLOR_MAP.violet;
+          const opacity = entry.status === 'planned' ? 'opacity-40' : '';
+          return `<span class="w-1.5 h-1.5 rounded-full ${c.dot} ${opacity}"></span>`;
+        }).join('');
+
+        html += `
+          <button onclick="selectDate('${dStr}')" class="flex flex-col items-center justify-center py-2 px-1 rounded-2xl border transition ${
+            isSelected
+              ? 'bg-indigo-600 border-indigo-600 text-white shadow-md shadow-indigo-600/25'
+              : isToday
+                ? 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-200 dark:border-indigo-500/40 text-indigo-700 dark:text-indigo-300'
+                : 'bg-slate-50 dark:bg-slate-900 border-transparent hover:border-slate-200 dark:hover:border-slate-700 text-slate-600 dark:text-slate-300'
+          }">
+            <span class="text-[10px] font-bold uppercase tracking-wider ${isSelected ? 'text-indigo-100' : 'text-slate-400'}">${dayNames[i]}</span>
+            <span class="text-sm font-extrabold mt-0.5">${d.getDate()}</span>
+            <div class="flex items-center justify-center gap-0.5 h-2 mt-1">${dotsHtml}</div>
+          </button>
+        `;
+      }
+
+      document.getElementById('week-strip').innerHTML = html;
+      document.getElementById('btn-jump-today').classList.toggle('hidden', selectedDateStr === todayStr);
+    }
+
+    function renderWeeklyGoalsStrip() {
+      const { monStr, sunStr } = getWeekBounds(selectedDateStr);
+      const counts = {};
+
+      state.logs.forEach(entry => {
+        if (entry.date >= monStr && entry.date <= sunStr && entry.status === 'logged' && entry.goalId) {
+          counts[entry.goalId] = (counts[entry.goalId] || 0) + 1;
+        }
+      });
+
+      const container = document.getElementById('weekly-goals-strip');
+      if (state.goals.length === 0) {
+        container.innerHTML = `<span class="text-xs text-slate-400">No weekly targets set.</span>`;
+        return;
+      }
+
+      container.innerHTML = state.goals.map(g => {
+        const done = counts[g.id] || 0;
+        const pct = Math.min(100, Math.round((done / g.targetPerWeek) * 100));
+        const hit = done >= g.targetPerWeek;
+        const theme = COLOR_MAP[g.color] || COLOR_MAP.violet;
+
+        return `
+          <button onclick="openLogModal('${g.id}')" class="shrink-0 min-w-[126px] text-left p-2.5 rounded-xl border transition hover:scale-[1.01] ${theme.pill}">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-extrabold truncate">${g.icon} ${escapeHtml(g.name)}</span>
+              <span class="text-[11px] font-extrabold">${done}/${g.targetPerWeek} ${hit ? '✓' : ''}</span>
+            </div>
+            <div class="w-full h-1.5 bg-black/10 dark:bg-white/10 rounded-full overflow-hidden mt-2">
+              <div class="h-full ${theme.bar} rounded-full transition-all duration-300" style="width: ${pct}%"></div>
+            </div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function renderDayView() {
+      const dateObj = parseYYYYMMDD(selectedDateStr);
+      const todayStr = getTodayStr();
+
+      document.getElementById('selected-day-title').textContent = dateObj.toLocaleDateString('en-US', {
+        weekday: 'long', month: 'short', day: 'numeric'
+      });
+
+      const badge = document.getElementById('day-context-badge');
+      if (selectedDateStr === todayStr) {
+        badge.textContent = 'Today';
+        badge.className = 'text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300';
+      } else if (selectedDateStr > todayStr) {
+        badge.textContent = 'Upcoming';
+        badge.className = 'text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300';
+      } else {
+        badge.textContent = 'Past Day';
+        badge.className = 'text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400';
+      }
+
+      const entries = getLogsForDate(selectedDateStr);
+      const listEl = document.getElementById('day-activities-list');
+
+      if (entries.length === 0) {
+        listEl.innerHTML = `
+          <div class="bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 rounded-3xl p-8 text-center">
+            <div class="text-3xl mb-2">${selectedDateStr > todayStr ? '🗓️' : '✨'}</div>
+            <h3 class="text-sm font-extrabold text-slate-700 dark:text-slate-200">
+              ${selectedDateStr > todayStr ? 'Nothing planned for this day yet' : 'No activities logged for this day'}
+            </h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs mx-auto">
+              Log a cycle, a 10k walk, a gym session, or attach a progress screenshot from your gallery.
+            </p>
+            <div class="mt-4 flex flex-wrap items-center justify-center gap-2">
+              <button onclick="openLogModal()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition">
+                + ${selectedDateStr > todayStr ? 'Plan an Activity' : 'Log Activity & Proof'}
+              </button>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = entries.map(entry => {
+        const theme = COLOR_MAP[entry.color] || COLOR_MAP.violet;
+        const isPlanned = entry.status === 'planned';
+
+        return `
+          <div class="bg-white dark:bg-slate-900 border ${isPlanned ? 'border-dashed border-slate-300 dark:border-slate-700 opacity-90' : 'border-slate-200/90 dark:border-slate-800'} rounded-2xl p-4 shadow-sm transition">
+            <div class="flex items-start justify-between gap-3">
+              <div class="flex items-start gap-3 min-w-0">
+                <div class="w-11 h-11 rounded-2xl flex items-center justify-center text-xl shrink-0 border ${theme.pill}">
+                  ${entry.icon}
+                </div>
+                <div class="min-w-0">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full border ${theme.pill}">${escapeHtml(entry.categoryName)}</span>
+                    ${isPlanned
+                      ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500">Planned</span>`
+                      : `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">✓ Logged</span>`
+                    }
+                    ${entry.vibe ? `<span class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">${entry.vibe}</span>` : ''}
+                  </div>
+                  <h3 class="text-base font-extrabold mt-1 leading-snug break-words">${escapeHtml(entry.title)}</h3>
+                  ${entry.duration ? `<p class="text-xs font-medium text-slate-500 dark:text-slate-400 mt-0.5">⏱ ${escapeHtml(entry.duration)}</p>` : ''}
+                </div>
+              </div>
+
+              <!-- Card Actions -->
+              <div class="flex items-center gap-1 shrink-0">
+                ${!entry.screenshot ? `
+                  <button onclick="triggerQuickAttachScreenshot('${entry.id}')" class="p-2 rounded-xl text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 transition" title="Attach Screenshot from Gallery">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3" ry="3"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><path stroke-linecap="round" stroke-linejoin="round" d="M21 15l-5-5L5 21"></path></svg>
+                  </button>
+                ` : ''}
+                ${isPlanned ? `
+                  <button onclick="markPlannedComplete('${entry.id}')" class="px-2.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white text-[11px] font-bold transition">
+                    Done ✓
+                  </button>
+                ` : ''}
+                <button onclick="deleteActivity('${entry.id}')" class="p-2 rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition" title="Delete">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                </button>
+              </div>
+            </div>
+
+            ${entry.screenshot ? `
+              <div class="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+                <div onclick="openLightbox('${entry.id}')" class="group relative rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-950 cursor-pointer">
+                  <img src="${entry.screenshot}" alt="Progress proof" class="w-full max-h-56 object-cover group-hover:scale-[1.01] transition duration-300" />
+                  <div class="absolute bottom-2 right-2 px-2.5 py-1 rounded-xl bg-slate-900/80 text-white text-[11px] font-bold backdrop-blur-sm">
+                    🔍 Tap to expand
+                  </div>
+                </div>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // 6. GALLERY SCREENSHOT COMPRESSION & UPLOAD (SAFE FOR CLOUD STORAGE)
+    // =========================================================================
+    function compressImageBlob(blob) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Failed to read image'));
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onerror = () => reject(new Error('Invalid image file'));
+          img.onload = () => {
+            const maxDim = 900;
+            let w = img.width;
+            let h = img.height;
+            if (w > maxDim || h > maxDim) {
+              if (w > h) {
+                h = Math.round((h * maxDim) / w);
+                w = maxDim;
+              } else {
+                w = Math.round((w * maxDim) / h);
+                h = maxDim;
+              }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL('image/jpeg', 0.76));
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(blob);
+      });
+    }
+
+    window.handleGalleryUpload = async function(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        modalScreenshotDataUrl = await compressImageBlob(file);
+        updateModalScreenshotUI();
+        showToast('Gallery screenshot attached!', 'success');
+      } catch (err) {
+        showToast('Could not process that image.', 'error');
+      }
+      e.target.value = '';
+    };
+
+    window.triggerQuickAttachScreenshot = function(logId) {
+      pendingAttachLogId = logId;
+      document.getElementById('quick-attach-gallery-input').click();
+    };
+
+    document.getElementById('quick-attach-gallery-input').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file || !pendingAttachLogId) return;
+      try {
+        const dataUrl = await compressImageBlob(file);
+        await patchLog(pendingAttachLogId, { screenshot: dataUrl });
+        showToast('Screenshot attached to activity!', 'success');
+      } catch (err) {
+        showToast('Could not attach image.', 'error');
+      }
+      pendingAttachLogId = null;
+      e.target.value = '';
+    });
+
+    window.pasteFromClipboard = async function() {
+      try {
+        if (!navigator.clipboard || !navigator.clipboard.read) {
+          showToast('Press Ctrl+V (or Cmd+V) directly to paste your screenshot!', 'info');
+          return;
+        }
+        const items = await navigator.clipboard.read();
+        for (const item of items) {
+          const imageType = item.types.find(t => t.startsWith('image/'));
+          if (imageType) {
+            const blob = await item.getType(imageType);
+            modalScreenshotDataUrl = await compressImageBlob(blob);
+            updateModalScreenshotUI();
+            showToast('Clipboard screenshot pasted!', 'success');
+            return;
+          }
+        }
+        showToast('No image found in clipboard.', 'info');
+      } catch (err) {
+        showToast('Press Ctrl+V / Cmd+V or tap "Choose from Gallery".', 'info');
+      }
+    };
+
+    window.addEventListener('paste', async (e) => {
+      const modalOpen = !document.getElementById('log-modal').classList.contains('hidden');
+      if (!modalOpen) return;
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.type.startsWith('image/')) {
+          const blob = item.getAsFile();
+          if (blob) {
+            e.preventDefault();
+            modalScreenshotDataUrl = await compressImageBlob(blob);
+            updateModalScreenshotUI();
+            showToast('Screenshot pasted!', 'success');
+          }
+          return;
+        }
+      }
+    });
+
+    // =========================================================================
+    // 7. LOG MODAL & DAY ACTIONS
+    // =========================================================================
+    window.selectDate = function(dateStr) {
+      selectedDateStr = dateStr;
+      weekAnchorStr = dateStr;
+      renderAll();
+    };
+
+    window.shiftWeek = function(daysOffset) {
+      const d = parseYYYYMMDD(weekAnchorStr);
+      d.setDate(d.getDate() + daysOffset);
+      weekAnchorStr = formatYYYYMMDD(d);
+      selectedDateStr = weekAnchorStr;
+      renderAll();
+    };
+
+    window.jumpToToday = function() {
+      const today = getTodayStr();
+      selectedDateStr = today;
+      weekAnchorStr = today;
+      renderAll();
+    };
+
+    window.handleQuickSpontaneousLog = async function(e) {
+      e.preventDefault();
+      const input = document.getElementById('spontaneous-input');
+      const text = input.value.trim();
+      if (!text) return;
+
+      const lower = text.toLowerCase();
+      const matchedGoal = state.goals.find(g =>
+        lower.includes(g.name.toLowerCase()) ||
+        (g.id === 'cycling' && lower.includes('cycle')) ||
+        (g.id === 'walking' && lower.includes('walk')) ||
+        (g.id === 'running' && lower.includes('run'))
+      );
+
+      await persistLog({
+        id: 'log-' + Date.now(),
+        date: selectedDateStr,
+        goalId: matchedGoal ? matchedGoal.id : null,
+        categoryName: matchedGoal ? matchedGoal.name : 'Spontaneous',
+        icon: matchedGoal ? matchedGoal.icon : '⚡',
+        color: matchedGoal ? matchedGoal.color : 'violet',
+        title: text,
+        duration: '',
+        vibe: '',
+        status: selectedDateStr > getTodayStr() ? 'planned' : 'logged',
+        screenshot: null,
+        source: null,
+        createdAt: Date.now()
+      });
+
+      input.value = '';
+      showToast(`Logged "${text}"!`, 'success');
+    };
+
+    window.markPlannedComplete = async function(logId) {
+      await patchLog(logId, { status: 'logged' });
+      showToast('Marked as completed!', 'success');
+    };
+
+    window.deleteActivity = async function(logId) {
+      await removeLog(logId);
+      showToast('Activity removed.', 'info');
+    };
+
+    window.openLogModal = function(preselectGoalId = null) {
+      const dateObj = parseYYYYMMDD(selectedDateStr);
+      document.getElementById('log-modal-date-subtitle').textContent = 'For ' + dateObj.toLocaleDateString('en-US', {
+        weekday: 'long', month: 'short', day: 'numeric'
+      });
+
+      document.getElementById('input-title').value = '';
+      document.getElementById('input-duration').value = '';
+      document.getElementById('input-custom-cat').value = '';
+      modalScreenshotDataUrl = null;
+      updateModalScreenshotUI();
+
+      setModalStatus(selectedDateStr > getTodayStr() ? 'planned' : 'logged');
+      setModalVibe('');
+
+      modalSelectedGoalId = preselectGoalId || (state.goals[0]?.id || 'CUSTOM');
+      renderModalCategoryPills();
+      document.getElementById('log-modal').classList.remove('hidden');
+    };
+
+    window.closeLogModal = function() {
+      document.getElementById('log-modal').classList.add('hidden');
+    };
+
+    function renderModalCategoryPills() {
+      const container = document.getElementById('modal-category-pills');
+      const pills = state.goals.map(g => {
+        const active = modalSelectedGoalId === g.id;
+        return `
+          <button type="button" onclick="selectModalCategory('${g.id}')" class="px-3 py-2 rounded-xl text-xs font-bold border transition ${
+            active
+              ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm'
+              : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-indigo-400'
+          }">
+            ${g.icon} ${escapeHtml(g.name)}
+          </button>
+        `;
+      }).join('');
+
+      const customActive = modalSelectedGoalId === 'CUSTOM';
+      const customPill = `
+        <button type="button" onclick="selectModalCategory('CUSTOM')" class="px-3 py-2 rounded-xl text-xs font-bold border transition ${
+          customActive
+            ? 'bg-violet-600 border-violet-600 text-white shadow-sm'
+            : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-violet-400'
+        }">
+          ✨ Anything Else
+        </button>
+      `;
+
+      container.innerHTML = pills + customPill;
+      document.getElementById('custom-category-row').classList.toggle('hidden', !customActive);
+    }
+
+    window.selectModalCategory = function(id) {
+      modalSelectedGoalId = id;
+      renderModalCategoryPills();
+    };
+
+    window.setModalStatus = function(status) {
+      modalStatus = status;
+      const loggedBtn = document.getElementById('status-btn-logged');
+      const plannedBtn = document.getElementById('status-btn-planned');
+      if (status === 'logged') {
+        loggedBtn.className = 'py-1.5 rounded-lg text-xs font-bold bg-white dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 shadow-sm transition';
+        plannedBtn.className = 'py-1.5 rounded-lg text-xs font-bold text-slate-500 transition';
+      } else {
+        plannedBtn.className = 'py-1.5 rounded-lg text-xs font-bold bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-sm transition';
+        loggedBtn.className = 'py-1.5 rounded-lg text-xs font-bold text-slate-500 transition';
+      }
+    };
+
+    window.setModalVibe = function(vibe) {
+      modalVibe = modalVibe === vibe ? '' : vibe;
+      document.querySelectorAll('.vibe-btn').forEach(btn => {
+        const isSelected = btn.dataset.vibe === modalVibe;
+        btn.className = isSelected
+          ? 'vibe-btn flex-1 py-2 rounded-xl border border-indigo-500 bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 text-xs font-bold transition'
+          : 'vibe-btn flex-1 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs font-semibold hover:border-indigo-400 transition';
+      });
+    };
+
+    window.removeModalScreenshot = function() {
+      modalScreenshotDataUrl = null;
+      updateModalScreenshotUI();
+    };
+
+    function updateModalScreenshotUI() {
+      const dropzone = document.getElementById('screenshot-dropzone');
+      const previewBox = document.getElementById('screenshot-preview-box');
+      const previewImg = document.getElementById('screenshot-preview-img');
+      if (modalScreenshotDataUrl) {
+        previewImg.src = modalScreenshotDataUrl;
+        dropzone.classList.add('hidden');
+        previewBox.classList.remove('hidden');
+      } else {
+        previewImg.src = '';
+        dropzone.classList.remove('hidden');
+        previewBox.classList.add('hidden');
+      }
+    }
+
+    window.saveActivityLog = async function(e) {
+      e.preventDefault();
+      const title = document.getElementById('input-title').value.trim();
+      if (!title) return;
+
+      const duration = document.getElementById('input-duration').value.trim();
+      const goalObj = state.goals.find(g => g.id === modalSelectedGoalId);
+      const categoryName = goalObj ? goalObj.name : (document.getElementById('input-custom-cat').value.trim() || 'Custom');
+
+      await persistLog({
+        id: 'log-' + Date.now(),
+        date: selectedDateStr,
+        goalId: goalObj ? goalObj.id : null,
+        categoryName,
+        icon: goalObj ? goalObj.icon : '✨',
+        color: goalObj ? goalObj.color : 'violet',
+        title,
+        duration,
+        vibe: modalVibe,
+        status: modalStatus,
+        screenshot: modalScreenshotDataUrl,
+        source: null,
+        createdAt: Date.now()
+      });
+
+      closeLogModal();
+      showToast(modalStatus === 'planned' ? `Planned "${title}"!` : `Saved "${title}"!`, 'success');
+    };
+
+    // =========================================================================
+    // 9. PROOF WALL GALLERY & LIGHTBOX
+    // =========================================================================
+    function renderGallery() {
+      const allProofs = state.logs
+        .filter(l => Boolean(l.screenshot))
+        .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
+      document.getElementById('gallery-count-pill').textContent = `${allProofs.length} proof${allProofs.length === 1 ? '' : 's'}`;
+
+      const categories = ['ALL', ...Array.from(new Set(allProofs.map(p => p.categoryName)))];
+      document.getElementById('gallery-filters').innerHTML = categories.map(cat => {
+        const active = galleryFilter === cat;
+        return `
+          <button onclick="setGalleryFilter('${cat}')" class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+            active ? 'bg-indigo-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+          }">
+            ${cat === 'ALL' ? 'All Proofs' : escapeHtml(cat)}
+          </button>
+        `;
+      }).join('');
+
+      const filtered = galleryFilter === 'ALL' ? allProofs : allProofs.filter(p => p.categoryName === galleryFilter);
+      const grid = document.getElementById('gallery-grid');
+
+      if (filtered.length === 0) {
+        grid.innerHTML = `
+          <div class="col-span-full bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 rounded-3xl p-8 text-center">
+            <div class="text-3xl mb-2">🖼️</div>
+            <h3 class="text-sm font-extrabold">No gallery screenshots yet</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Post a screenshot from your phone gallery when logging an activity and it will appear here.</p>
+          </div>
+        `;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(p => {
+        const theme = COLOR_MAP[p.color] || COLOR_MAP.violet;
+        const prettyDate = parseYYYYMMDD(p.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+        return `
+          <div onclick="openLightbox('${p.id}')" class="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm hover:shadow-md cursor-pointer transition group">
+            <div class="bg-slate-950 h-44 overflow-hidden">
+              <img src="${p.screenshot}" alt="${escapeHtml(p.title)}" class="w-full h-full object-cover group-hover:scale-[1.03] transition duration-300" />
+            </div>
+            <div class="p-3">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full border ${theme.pill}">${p.icon} ${escapeHtml(p.categoryName)}</span>
+                <span class="text-[11px] font-semibold text-slate-400">${prettyDate}</span>
+              </div>
+              <h4 class="text-sm font-extrabold mt-1.5 truncate">${escapeHtml(p.title)}</h4>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    window.setGalleryFilter = function(cat) {
+      galleryFilter = cat;
+      renderGallery();
+    };
+
+    window.openLightbox = function(logId) {
+      const entry = state.logs.find(l => l.id === logId);
+      if (!entry || !entry.screenshot) return;
+      const prettyDate = parseYYYYMMDD(entry.date).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+      document.getElementById('lightbox-title').textContent = entry.title;
+      document.getElementById('lightbox-meta').textContent = `${prettyDate} • ${entry.icon} ${entry.categoryName}${entry.duration ? ' • ' + entry.duration : ''}`;
+      document.getElementById('lightbox-img').src = entry.screenshot;
+      document.getElementById('lightbox-modal').classList.remove('hidden');
+    };
+
+    window.closeLightbox = function() {
+      document.getElementById('lightbox-modal').classList.add('hidden');
+    };
+
+    // =========================================================================
+    // 10. GOALS MANAGER, INSIGHTS & MONTHLY MODAL
+    // =========================================================================
+    function renderInsightsAndGoals() {
+      const logged = state.logs.filter(l => l.status === 'logged');
+      const proofs = logged.filter(l => Boolean(l.screenshot)).length;
+      const activeDays = new Set(logged.map(l => l.date)).size;
+
+      const weekdayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      const weekdayCounts = { Sun: 0, Mon: 0, Tue: 0, Wed: 0, Thu: 0, Fri: 0, Sat: 0 };
+      logged.forEach(l => {
+        const d = parseYYYYMMDD(l.date);
+        weekdayCounts[weekdayNames[d.getDay()]]++;
+      });
+
+      let topDay = '—';
+      let maxCount = 0;
+      Object.entries(weekdayCounts).forEach(([day, count]) => {
+        if (count > maxCount) { maxCount = count; topDay = day; }
+      });
+
+      document.getElementById('insight-total-logs').textContent = logged.length;
+      document.getElementById('insight-total-proofs').textContent = proofs;
+      document.getElementById('insight-active-days').textContent = activeDays;
+      document.getElementById('insight-top-day').textContent = topDay;
+
+      const listEl = document.getElementById('goals-manager-list');
+      listEl.innerHTML = state.goals.map(g => {
+        const theme = COLOR_MAP[g.color] || COLOR_MAP.violet;
+        return `
+          <div class="flex items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800">
+            <div class="flex items-center gap-2.5">
+              <span class="w-9 h-9 rounded-xl flex items-center justify-center text-base border ${theme.pill}">${g.icon}</span>
+              <div>
+                <div class="text-sm font-extrabold">${escapeHtml(g.name)}</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400">Target: ${g.targetPerWeek}x per week</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button onclick="adjustGoalTarget('${g.id}', -1)" class="w-7 h-7 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold">−</button>
+              <span class="w-7 text-center text-xs font-extrabold">${g.targetPerWeek}x</span>
+              <button onclick="adjustGoalTarget('${g.id}', 1)" class="w-7 h-7 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold">+</button>
+              <button onclick="deleteGoal('${g.id}')" class="ml-1 p-1.5 rounded-lg text-slate-400 hover:text-rose-500 transition">✕</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    window.adjustGoalTarget = async function(goalId, delta) {
+      const g = state.goals.find(item => item.id === goalId);
+      if (!g) return;
+      const updated = { ...g, targetPerWeek: Math.max(1, Math.min(7, g.targetPerWeek + delta)) };
+      await persistGoal(updated);
+    };
+
+    window.deleteGoal = async function(goalId) {
+      await removeGoal(goalId);
+      showToast('Goal removed.', 'info');
+    };
+
+    window.handleAddGoal = async function(e) {
+      e.preventDefault();
+      const icon = document.getElementById('new-goal-icon').value.trim() || '⭐';
+      const name = document.getElementById('new-goal-name').value.trim();
+      const target = parseInt(document.getElementById('new-goal-target').value, 10) || 3;
+      if (!name) return;
+
+      const color = COLOR_KEYS[state.goals.length % COLOR_KEYS.length];
+      await persistGoal({
+        id: 'goal-' + Date.now(),
+        name,
+        icon,
+        color,
+        targetPerWeek: target
+      });
+
+      document.getElementById('new-goal-name').value = '';
+      showToast(`Added "${name}" (${target}x/week)!`, 'success');
+    };
+
+    window.openMonthModal = function() {
+      monthViewDate = parseYYYYMMDD(selectedDateStr);
+      renderMonthModal();
+      document.getElementById('month-modal').classList.remove('hidden');
+    };
+
+    window.closeMonthModal = function() {
+      document.getElementById('month-modal').classList.add('hidden');
+    };
+
+    window.shiftCalendarMonth = function(delta) {
+      monthViewDate.setMonth(monthViewDate.getMonth() + delta);
+      renderMonthModal();
+    };
+
+    function renderMonthModal() {
+      const y = monthViewDate.getFullYear();
+      const m = monthViewDate.getMonth();
+      document.getElementById('month-modal-title').textContent = monthViewDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+
+      const firstDay = new Date(y, m, 1);
+      const lastDay = new Date(y, m + 1, 0);
+      const offset = firstDay.getDay() === 0 ? 6 : firstDay.getDay() - 1;
+      const totalDays = lastDay.getDate();
+      const todayStr = getTodayStr();
+
+      let html = '';
+      for (let i = 0; i < offset; i++) html += `<div class="h-11"></div>`;
+
+      for (let day = 1; day <= totalDays; day++) {
+        const dStr = formatYYYYMMDD(new Date(y, m, day));
+        const entries = getLogsForDate(dStr);
+        const isSelected = dStr === selectedDateStr;
+        const isToday = dStr === todayStr;
+
+        const dots = entries.slice(0, 3).map(en => {
+          const c = COLOR_MAP[en.color] || COLOR_MAP.violet;
+          return `<span class="w-1.5 h-1.5 rounded-full ${c.dot}"></span>`;
+        }).join('');
+
+        html += `
+          <button onclick="selectDate('${dStr}'); closeMonthModal();" class="h-11 rounded-xl flex flex-col items-center justify-center text-xs font-bold border transition ${
+            isSelected
+              ? 'bg-indigo-600 border-indigo-600 text-white'
+              : isToday
+                ? 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-300 dark:border-indigo-500/40 text-indigo-600 dark:text-indigo-300'
+                : 'bg-slate-50 dark:bg-slate-950 border-slate-200/70 dark:border-slate-800 hover:border-indigo-400'
+          }">
+            <span>${day}</span>
+            <div class="flex gap-0.5 mt-0.5 h-1.5">${dots}</div>
+          </button>
+        `;
+      }
+
+      document.getElementById('month-days-grid').innerHTML = html;
+    }
+
+    // =========================================================================
+    // 11. NAVIGATION, CLEAR DATA & UTILITIES
+    // =========================================================================
+    window.switchTab = function(tab) {
+      currentTab = tab;
+      ['today', 'gallery', 'insights'].forEach(t => {
+        document.getElementById(`view-${t}`).classList.toggle('hidden', t !== tab);
+        const nav = document.getElementById(`nav-${t}`);
+        if (t === tab) {
+          nav.classList.add('text-indigo-600', 'dark:text-indigo-400');
+          nav.classList.remove('text-slate-400');
+        } else {
+          nav.classList.remove('text-indigo-600', 'dark:text-indigo-400');
+          nav.classList.add('text-slate-400');
+        }
+      });
+      renderAll();
+    };
+
+    window.askClearAll = function() {
+      document.getElementById('clear-data-box').innerHTML = `
+        <button onclick="confirmClearAll()" class="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold">Yes, Clear All</button>
+        <button onclick="cancelClearAll()" class="px-3 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-bold">Cancel</button>
+      `;
+    };
+
+    window.cancelClearAll = function() {
+      document.getElementById('clear-data-box').innerHTML = `
+        <button onclick="askClearAll()" class="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-500/10 hover:bg-rose-100 dark:hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-500/30 text-xs font-bold transition">
+          Clear All Logs
+        </button>
+      `;
+    };
+
+    window.confirmClearAll = async function() {
+      if (useCloud && currentUser && db) {
+        const snap = await getDocs(collection(db, 'artifacts', appId, 'users', currentUser.uid, 'logs'));
+        for (const d of snap.docs) {
+          await deleteDoc(d.ref);
+        }
+      } else {
+        state.logs = [];
+        renderAll();
+      }
+      cancelClearAll();
+      showToast('All activity logs cleared.', 'info');
+    };
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function showToast(msg, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const colors = type === 'error'
+        ? 'bg-rose-600 text-white'
+        : type === 'info'
+          ? 'bg-slate-800 text-white'
+          : 'bg-emerald-600 text-white';
+
+      el.className = `px-4 py-2.5 rounded-2xl shadow-xl text-xs font-bold animate-pop ${colors}`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => el.remove(), 250);
+      }, 3000);
+    }
+
+    function renderAll() {
+      renderWeekStrip();
+      renderWeeklyGoalsStrip();
+      renderDayView();
+      if (currentTab === 'gallery') renderGallery();
+      if (currentTab === 'insights') renderInsightsAndGoals();
+    }
+
+    // =========================================================================
+    // 12. INITIALIZE APP
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      applyTheme();
+      renderAll();
+      initCloudBackend();
+    });
+  </script>
+</body>
+</html>
