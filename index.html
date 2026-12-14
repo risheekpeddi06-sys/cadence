@@ -3,6 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Cadence" />
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%234f46e5'/%3E%3Ctext x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='800' font-size='96'%3EC%3C/text%3E%3C/svg%3E" />
   <title>Cadence — Daily Activity & Gallery Proof Logger</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -67,9 +73,9 @@
           <div>
             <div class="flex items-center gap-2">
               <h1 class="font-extrabold text-base sm:text-lg tracking-tight">Cadence</h1>
-              <span id="cloud-status-pill" class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
-                <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
-                Connecting
+              <span id="cloud-status-pill" class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                Saved on Device
               </span>
             </div>
             <p id="header-month-label" class="text-xs text-slate-500 dark:text-slate-400 font-medium">Loading calendar...</p>
@@ -233,13 +239,13 @@
         </form>
       </div>
 
-      <!-- Cloud Account & Data Management -->
+      <!-- Offline Device Storage & Data Management -->
       <div class="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-4 shadow-sm space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 class="text-sm font-extrabold">Cloud Sync & Data</h3>
+            <h3 class="text-sm font-extrabold">Offline Device Storage</h3>
             <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-              Account ID: <span id="display-user-id" class="font-mono text-slate-700 dark:text-slate-300">Initializing...</span>
+              Storage: <span id="display-user-id" class="font-mono text-slate-700 dark:text-slate-300">Saved on this device (Offline Ready)</span>
             </p>
           </div>
           <div id="clear-data-box" class="flex items-center gap-2">
@@ -440,18 +446,18 @@
 
   <!-- ==================== APPLICATION SCRIPT (MODULE + FIRESTORE) ==================== -->
   <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import { getFirestore, doc, setDoc, updateDoc, deleteDoc, onSnapshot, collection, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+  <!-- Hidden Quick Gallery Input for attaching screenshots to existing logs -->
+  <input id="quick-attach-gallery-input" type="file" accept="image/*" class="hidden" />
 
+  <!-- ==================== APPLICATION SCRIPT (OFFLINE-FIRST STORAGE) ==================== -->
+  <script>
     // =========================================================================
-    // 1. CLOUD STORAGE & STATE SETUP
+    // 1. OFFLINE STORAGE (IndexedDB + localStorage) & STATE SETUP
     // =========================================================================
-    const appId = typeof __app_id !== 'undefined' ? __app_id : 'cadence-activity-app';
-    let db = null;
-    let auth = null;
-    let currentUser = null;
-    let useCloud = false;
+    const STORAGE_KEY = 'cadence_offline_state_v1';
+    const IDB_NAME = 'CadenceOfflineDB';
+    const IDB_STORE = 'appState';
+    let idbHandle = null;
 
     const COLOR_MAP = {
       sky:     { dot: 'bg-sky-500',     pill: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/30', bar: 'bg-sky-500' },
@@ -490,184 +496,146 @@
     let pendingAttachLogId = null;
 
     // =========================================================================
-    // 2. DATE HELPERS
+    // 3. PERSISTENT DEVICE STORAGE (WORKS 100% OFFLINE WITH SCREENSHOTS)
     // =========================================================================
-    function formatYYYYMMDD(d) {
-      const y = d.getFullYear();
-      const m = String(d.getMonth() + 1).padStart(2, '0');
-      const day = String(d.getDate()).padStart(2, '0');
-      return `${y}-${m}-${day}`;
+    function openIndexedDB() {
+      return new Promise((resolve) => {
+        if (!window.indexedDB) {
+          resolve(null);
+          return;
+        }
+        try {
+          const req = indexedDB.open(IDB_NAME, 1);
+          req.onupgradeneeded = (e) => {
+            const db = e.target.result;
+            if (!db.objectStoreNames.contains(IDB_STORE)) {
+              db.createObjectStore(IDB_STORE);
+            }
+          };
+          req.onsuccess = (e) => {
+            idbHandle = e.target.result;
+            resolve(idbHandle);
+          };
+          req.onerror = () => resolve(null);
+        } catch (err) {
+          resolve(null);
+        }
+      });
     }
 
-    function parseYYYYMMDD(str) {
-      const [y, m, d] = str.split('-').map(Number);
-      return new Date(y, m - 1, d);
+    function readFromIDB() {
+      return new Promise((resolve) => {
+        if (!idbHandle) return resolve(null);
+        try {
+          const tx = idbHandle.transaction(IDB_STORE, 'readonly');
+          const req = tx.objectStore(IDB_STORE).get(STORAGE_KEY);
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => resolve(null);
+        } catch (e) {
+          resolve(null);
+        }
+      });
     }
 
-    function getTodayStr() {
-      return formatYYYYMMDD(new Date());
+    function writeToIDB(dataObj) {
+      return new Promise((resolve) => {
+        if (!idbHandle) return resolve(false);
+        try {
+          const tx = idbHandle.transaction(IDB_STORE, 'readwrite');
+          tx.objectStore(IDB_STORE).put(dataObj, STORAGE_KEY);
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => resolve(false);
+        } catch (e) {
+          resolve(false);
+        }
+      });
     }
 
-    function getWeekBounds(dateStr) {
-      const d = parseYYYYMMDD(dateStr);
-      const day = d.getDay();
-      const diffToMon = day === 0 ? -6 : 1 - day;
-      const mon = new Date(d);
-      mon.setDate(d.getDate() + diffToMon);
-      const sun = new Date(mon);
-      sun.setDate(mon.getDate() + 6);
-      return { mon, sun, monStr: formatYYYYMMDD(mon), sunStr: formatYYYYMMDD(sun) };
+    async function saveStateToDevice() {
+      await writeToIDB(state);
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        // Large screenshot collections are safely stored in IndexedDB even if localStorage is full
+      }
     }
 
-    function getLogsForDate(dateStr) {
-      return state.logs
-        .filter(l => l.date === dateStr)
-        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-    }
+    async function loadStateFromDevice() {
+      await openIndexedDB();
+      let loaded = await readFromIDB();
 
-    // =========================================================================
-    // 3. FIREBASE INITIALIZATION & REAL-TIME SYNC (FOLLOWING MANDATORY RULES)
-    // =========================================================================
-    async function initCloudBackend() {
+      if (!loaded) {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) loaded = JSON.parse(raw);
+        } catch (e) {
+          loaded = null;
+        }
+      }
+
+      if (loaded && typeof loaded === 'object') {
+        state = {
+          goals: Array.isArray(loaded.goals) && loaded.goals.length ? loaded.goals : [...DEFAULT_GOALS],
+          logs: Array.isArray(loaded.logs) ? loaded.logs : [],
+          theme: loaded.theme || 'light'
+        };
+      } else {
+        state = {
+          goals: [...DEFAULT_GOALS],
+          logs: [],
+          theme: 'light'
+        };
+        await saveStateToDevice();
+      }
+
+      if (navigator.storage && navigator.storage.persist) {
+        navigator.storage.persist().catch(() => {});
+      }
+
       const statusEl = document.getElementById('cloud-status-pill');
       const userIdEl = document.getElementById('display-user-id');
-
-      try {
-        if (typeof __firebase_config === 'undefined' || !__firebase_config) {
-          throw new Error('No cloud config in environment');
-        }
-        const firebaseConfig = JSON.parse(__firebase_config);
-        const app = initializeApp(firebaseConfig);
-        db = getFirestore(app);
-        auth = getAuth(app);
-
-        // RULE 3: Authenticate FIRST before any Firestore query
-        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-          await signInWithCustomToken(auth, __initial_auth_token);
-        } else {
-          await signInAnonymously(auth);
-        }
-
-        onAuthStateChanged(auth, async (user) => {
-          if (!user) return;
-          currentUser = user;
-          useCloud = true;
-
-          statusEl.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Cloud Synced`;
-          statusEl.className = 'inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30';
-          userIdEl.textContent = user.uid;
-
-          subscribeToUserData(user.uid);
-        });
-      } catch (err) {
-        console.warn('Running in standalone session mode:', err.message);
-        useCloud = false;
-        statusEl.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-indigo-500"></span> Active Session`;
-        userIdEl.textContent = 'Session Mode (In-Memory)';
-        renderAll();
+      if (statusEl) {
+        statusEl.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> ${navigator.onLine ? 'Offline Ready' : 'Offline Mode'}`;
+      }
+      if (userIdEl) {
+        userIdEl.textContent = idbHandle ? 'iPhone / Browser Memory (IndexedDB)' : 'Browser LocalStorage';
       }
     }
 
-    function subscribeToUserData(uid) {
-      if (!currentUser || !db) return;
-
-      // RULE 1 & 2: Strict private user paths & simple collection() queries
-      const logsCol = collection(db, 'artifacts', appId, 'users', uid, 'logs');
-      const goalsCol = collection(db, 'artifacts', appId, 'users', uid, 'goals');
-
-      onSnapshot(
-        logsCol,
-        (snap) => {
-          const loadedLogs = [];
-          snap.forEach(docSnap => {
-            loadedLogs.push({ id: docSnap.id, ...docSnap.data() });
-          });
-          state.logs = loadedLogs;
-          renderAll();
-        },
-        (error) => {
-          console.error('Logs sync error:', error);
-          showToast('Could not sync logs from cloud.', 'error');
-        }
-      );
-
-      onSnapshot(
-        goalsCol,
-        async (snap) => {
-          if (snap.empty) {
-            // Seed default weekly goals for a brand-new user
-            for (const g of DEFAULT_GOALS) {
-              await setDoc(doc(db, 'artifacts', appId, 'users', uid, 'goals', g.id), g);
-            }
-          } else {
-            const loadedGoals = [];
-            snap.forEach(docSnap => {
-              loadedGoals.push({ id: docSnap.id, ...docSnap.data() });
-            });
-            state.goals = loadedGoals;
-            renderAll();
-          }
-        },
-        (error) => {
-          console.error('Goals sync error:', error);
-        }
-      );
-    }
-
-    // CRUD Wrappers (Cloud-backed with graceful fallback)
+    // CRUD Wrappers (Saved directly to device memory)
     async function persistLog(logObj) {
-      if (useCloud && currentUser && db) {
-        const ref = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'logs', logObj.id);
-        await setDoc(ref, logObj);
-      } else {
-        const idx = state.logs.findIndex(l => l.id === logObj.id);
-        if (idx >= 0) state.logs[idx] = logObj;
-        else state.logs.push(logObj);
-        renderAll();
-      }
+      const idx = state.logs.findIndex(l => l.id === logObj.id);
+      if (idx >= 0) state.logs[idx] = logObj;
+      else state.logs.push(logObj);
+      await saveStateToDevice();
+      renderAll();
     }
 
     async function patchLog(logId, updates) {
-      if (useCloud && currentUser && db) {
-        const ref = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'logs', logId);
-        await updateDoc(ref, updates);
-      } else {
-        const target = state.logs.find(l => l.id === logId);
-        if (target) Object.assign(target, updates);
-        renderAll();
-      }
+      const target = state.logs.find(l => l.id === logId);
+      if (target) Object.assign(target, updates);
+      await saveStateToDevice();
+      renderAll();
     }
 
     async function removeLog(logId) {
-      if (useCloud && currentUser && db) {
-        const ref = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'logs', logId);
-        await deleteDoc(ref);
-      } else {
-        state.logs = state.logs.filter(l => l.id !== logId);
-        renderAll();
-      }
+      state.logs = state.logs.filter(l => l.id !== logId);
+      await saveStateToDevice();
+      renderAll();
     }
 
     async function persistGoal(goalObj) {
-      if (useCloud && currentUser && db) {
-        const ref = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'goals', goalObj.id);
-        await setDoc(ref, goalObj);
-      } else {
-        const idx = state.goals.findIndex(g => g.id === goalObj.id);
-        if (idx >= 0) state.goals[idx] = goalObj;
-        else state.goals.push(goalObj);
-        renderAll();
-      }
+      const idx = state.goals.findIndex(g => g.id === goalObj.id);
+      if (idx >= 0) state.goals[idx] = goalObj;
+      else state.goals.push(goalObj);
+      await saveStateToDevice();
+      renderAll();
     }
 
     async function removeGoal(goalId) {
-      if (useCloud && currentUser && db) {
-        const ref = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'goals', goalId);
-        await deleteDoc(ref);
-      } else {
-        state.goals = state.goals.filter(g => g.id !== goalId);
-        renderAll();
-      }
+      state.goals = state.goals.filter(g => g.id !== goalId);
+      await saveStateToDevice();
+      renderAll();
     }
 
     // =========================================================================
@@ -685,9 +653,10 @@
       }
     }
 
-    window.toggleTheme = function() {
+    window.toggleTheme = async function() {
       state.theme = state.theme === 'dark' ? 'light' : 'dark';
       applyTheme();
+      await saveStateToDevice();
     };
 
     // =========================================================================
@@ -1434,15 +1403,9 @@
     };
 
     window.confirmClearAll = async function() {
-      if (useCloud && currentUser && db) {
-        const snap = await getDocs(collection(db, 'artifacts', appId, 'users', currentUser.uid, 'logs'));
-        for (const d of snap.docs) {
-          await deleteDoc(d.ref);
-        }
-      } else {
-        state.logs = [];
-        renderAll();
-      }
+      state.logs = [];
+      await saveStateToDevice();
+      renderAll();
       cancelClearAll();
       showToast('All activity logs cleared.', 'info');
     };
@@ -1485,10 +1448,17 @@
     // =========================================================================
     // 12. INITIALIZE APP
     // =========================================================================
-    window.addEventListener('DOMContentLoaded', () => {
+    // 12. INITIALIZE APP & REGISTER OFFLINE SERVICE WORKER
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', async () => {
+      await loadStateFromDevice();
       applyTheme();
       renderAll();
-      initCloudBackend();
+
+      // Register sw.js when hosted on GitHub Pages (HTTPS) so the app opens offline
+      if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      }
     });
   </script>
 </body>
